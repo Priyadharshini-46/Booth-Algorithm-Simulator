@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Booth's Algorithm Simulator</title>
+<style>
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: Consolas, monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px;
+  }
+
+  h1 {
+    color: #58a6ff;
+  }
+
+  .container {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 20px;
+    width: 760px;
+    box-shadow: 0 0 10px rgba(88,166,255,0.3);
+  }
+
+  label, input, button {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  input {
+    background: #0d1117;
+    color: #e6edf3;
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 8px;
+  }
+
+  button {
+    background: #238636;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    padding: 10px;
+    margin-top: 15px;
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  button:hover {
+    background: #2ea043;
+  }
+
+  .controls {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .controls button {
+    flex: 1;
+    min-width: 100px;
+  }
+
+  pre {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 10px;
+    margin-top: 15px;
+    overflow-x: auto;
+    max-height: 400px;
+  }
+
+  .result {
+    margin-top: 20px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 5px;
+    padding: 10px;
+    font-weight: bold;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+    font-size: 14px;
+  }
+
+  th, td {
+    border: 1px solid #30363d;
+    padding: 6px;
+    text-align: center;
+  }
+
+  th {
+    background: #21262d;
+  }
+
+  tr.highlight {
+    background-color: rgba(88,166,255,0.1);
+    transition: background-color 0.3s ease;
+  }
+
+  .error {
+    color: #f85149;
+    margin-top: 10px;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<h1>Interactive Booth's Algorithm Simulator</h1>
+
+<div class="container">
+  <label>Multiplicand (M):</label>
+  <input type="number" id="multiplicand" placeholder="e.g. 3">
+
+  <label>Multiplier (Q):</label>
+  <input type="number" id="multiplier" placeholder="e.g. -4">
+
+  <div class="controls">
+    <button onclick="initialize()">Initialize</button>
+    <button onclick="nextCycle()">Next Cycle</button>
+    <button onclick="runAll()">Run All</button>
+    <button onclick="resetSimulator()">Reset</button>
+  </div>
+
+  <div id="error" class="error"></div>
+
+  <pre id="steps">Enter values and click "Initialize" to start simulation.</pre>
+
+  <table id="cycleTable" style="display:none;">
+    <thead>
+      <tr>
+        <th>Cycle</th>
+        <th>A</th>
+        <th>Q</th>
+        <th>Q-1</th>
+        <th>Operation</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="result" id="finalResult"></div>
+</div>
+
+<script>
+let M, negM, Q, A, Qm1, n;
+let cycle = 0;
+let logText = "";
+let initialized = false;
+let multiplicand, multiplier;
+
+// Two's complement conversion
+function twosComplement(num, bits) {
+  if (num < 0) num = (1 << bits) + num;
+  return num & ((1 << bits) - 1);
+}
+
+function bin(val, bits) {
+  return val.toString(2).padStart(bits, '0');
+}
+
+// Arithmetic Right Shift
+function arithmeticRightShift(A, Q, Qm1, bits) {
+  const sign = (A >> (bits - 1)) & 1;
+  const newQm1 = Q & 1;
+  Q = ((A & 1) << (bits - 1)) | (Q >> 1);
+  A = (sign << (bits - 1)) | (A >> 1);
+  return [A & ((1 << bits) - 1), Q & ((1 << bits) - 1), newQm1];
+}
+
+function initialize() {
+  multiplicand = parseInt(document.getElementById("multiplicand").value);
+  multiplier = parseInt(document.getElementById("multiplier").value);
+  document.getElementById("error").textContent = "";
+
+  if (isNaN(multiplicand) || isNaN(multiplier)) {
+    document.getElementById("error").textContent = "❌ Please enter valid numbers.";
+    return;
+  }
+
+  // Auto-calculate number of bits (including sign bit)
+  n = Math.max(
+    Math.ceil(Math.log2(Math.max(Math.abs(multiplicand), Math.abs(multiplier)) + 1)) + 1,
+    2
+  );
+
+  A = 0;
+  M = twosComplement(multiplicand, n);
+  negM = twosComplement(-multiplicand, n);
+  Q = twosComplement(multiplier, n);
+  Qm1 = 0;
+  cycle = 0;
+  initialized = true;
+  logText = `Initialized Values (Auto bit-width = ${n} bits):\n`;
+  logText += `M   = ${bin(M, n)} (${multiplicand})\n`;
+  logText += `-M  = ${bin(negM, n)} (${-multiplicand})\n`;
+  logText += `Q   = ${bin(Q, n)} (${multiplier})\n`;
+  logText += `A   = ${bin(A, n)} (0)\n`;
+  logText += `Q-1 = ${Qm1}\n`;
+  logText += `Cycles = ${n}\n\n`;
+
+  document.getElementById("steps").textContent = logText;
+  document.getElementById("finalResult").textContent = "";
+  document.getElementById("cycleTable").style.display = "table";
+  document.querySelector("#cycleTable tbody").innerHTML = "";
+}
+
+function nextCycle() {
+  if (!initialized) {
+    document.getElementById("error").textContent = "⚠️ Please initialize first.";
+    return;
+  }
+  if (cycle >= n) {
+    document.getElementById("steps").textContent = logText + "\n✅ All cycles complete.";
+    return;
+  }
+
+  cycle++;
+  let stepLog = `Cycle ${cycle}:\n`;
+  const Q0 = Q & 1;
+  stepLog += `  Q0 = ${Q0}, Q-1 = ${Qm1}\n`;
+  let operation = "";
+
+  // Decide operation
+  if (Q0 === 0 && Qm1 === 1) {
+    A = (A + M) & ((1 << n) - 1);
+    operation = "A = A + M";
+  } else if (Q0 === 1 && Qm1 === 0) {
+    A = (A + negM) & ((1 << n) - 1);
+    operation = "A = A - M";
+  } else {
+    operation = "No addition/subtraction (Right Shift only)";
+  }
+
+  stepLog += `  Operation: ${operation}\n`;
+  stepLog += `  Before Shift: A=${bin(A, n)} Q=${bin(Q, n)} Q-1=${Qm1}\n`;
+
+  [A, Q, Qm1] = arithmeticRightShift(A, Q, Qm1, n);
+  stepLog += `  After  Shift: A=${bin(A, n)} Q=${bin(Q, n)} Q-1=${Qm1}\n`;
+  stepLog += `----------------------------------------\n`;
+  logText += stepLog;
+  document.getElementById("steps").textContent = logText;
+
+  // Add to table
+  const row = document.createElement("tr");
+  row.innerHTML = `
+    <td>${cycle}</td>
+    <td>${bin(A, n)}</td>
+    <td>${bin(Q, n)}</td>
+    <td>${Qm1}</td>
+    <td>${operation}</td>`;
+  
+  // Color coding for clarity
+  if (operation.includes("+M")) row.style.color = "#3fb950"; // Green
+  else if (operation.includes("-M")) row.style.color = "#f85149"; // Red
+  else row.style.color = "#8b949e"; // Gray for right shift only
+
+  document.querySelector("#cycleTable tbody").appendChild(row);
+
+  // Highlight latest row
+  document.querySelectorAll("#cycleTable tr").forEach(r => r.classList.remove("highlight"));
+  row.classList.add("highlight");
+
+  if (cycle === n) showFinalResult();
+}
+
+function runAll() {
+  if (!initialized) {
+    document.getElementById("error").textContent = "⚠️ Please initialize first.";
+    return;
+  }
+  while (cycle < n) nextCycle();
+}
+
+function showFinalResult() {
+  const finalBinary = ((A << n) | Q) & ((1 << (2 * n)) - 1);
+  let result = finalBinary;
+  if (result & (1 << (2 * n - 1))) result -= (1 << (2 * n));
+
+  logText += `\n✅ Final Result (A,Q): ${bin(finalBinary, 2 * n)}\n`;
+  logText += `Binary = ${bin(finalBinary, 2 * n)}\n`;
+  logText += `Decimal = ${result}\n`;
+
+  document.getElementById("steps").textContent = logText;
+  document.getElementById("finalResult").innerHTML =
+    `<b>Final Product:</b> ${result}<br>Binary: ${bin(finalBinary, 2 * n)}`;
+}
+
+function resetSimulator() {
+  initialized = false;
+  cycle = 0;
+  logText = "";
+  document.getElementById("steps").textContent =
+    "Enter values and click 'Initialize' to start simulation.";
+  document.getElementById("finalResult").textContent = "";
+  document.getElementById("error").textContent = "";
+  document.getElementById("cycleTable").style.display = "none";
+}
+</script>
+</body>
+</html>
